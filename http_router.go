@@ -39,6 +39,9 @@ func NewHTTPHandler(application *Application, staticDirectory string, bearerToke
 	serveMux.HandleFunc("POST /api/mac-whitelist", application.handleAddMACWhitelistEntry)
 	serveMux.HandleFunc("DELETE /api/mac-whitelist/{macAddress}", application.handleRemoveMACWhitelistEntry)
 
+	serveMux.HandleFunc("GET /api/backup", application.handleCreateBackupRequest)
+	serveMux.HandleFunc("POST /api/restore", application.handleRestoreBackupRequest)
+
 	staticFileServer := http.FileServer(http.Dir(staticDirectory))
 	serveMux.Handle("GET /", staticFileServer)
 

@@ -125,6 +125,8 @@ docker run -v "$PWD/.env:/run/config/.env:ro" -e ENV_FILE_PATH=/run/config/.env 
 | `GET` | `/api/mac-whitelist` | List allowed MAC addresses. |
 | `POST` | `/api/mac-whitelist` | Allow a MAC address (`macAddress`). |
 | `DELETE` | `/api/mac-whitelist/{macAddress}` | Revoke a MAC address. |
+| `GET` | `/api/backup` | Download the reservations and the allow list as a JSON document. |
+| `POST` | `/api/restore` | Add the entries from a backup document that are missing on the router. Existing entries are left untouched. |
 
 > Creating a reservation always adds its MAC address to the Wi-Fi allow list, because
 > the two features usually go together. When that second step fails, the reservation
@@ -138,6 +140,10 @@ docker run -v "$PWD/.env:/run/config/.env:ro" -e ENV_FILE_PATH=/run/config/.env 
 > Note: adding the first MAC address (directly or by creating a reservation)
 > switches the target wireless interface into allow (whitelist) mode, which blocks
 > every client that is not listed.
+
+> Restoring a backup is additive: it creates the reservations and allow list entries
+> that are missing and leaves everything else untouched. Restoring the same file
+> twice has no additional effect.
 
 ## Frontend (Progressive Web App)
 

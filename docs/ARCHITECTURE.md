@@ -130,6 +130,19 @@ uci commit wireless
 wifi reload
 ```
 
+## What happens when you back up and restore
+
+1. `GET /api/backup` reads the reservations and the allow list and returns them as a
+   JSON document (`version`, `exportedAt`, `staticDhcpHosts`, `macWhitelistEntries`).
+2. `POST /api/restore` receives such a document and validates every entry before
+   touching the router.
+3. For each reservation in the document: if no reservation with that MAC address
+   exists it is created; otherwise it is skipped.
+4. For each MAC address in the document: if it is not allowed yet it is added;
+   otherwise it is skipped.
+5. Nothing is deleted or overwritten, so restoring the same file twice has no
+   additional effect.
+
 ## Why the SSH reader is careful
 
 `uci show wireless` prints a list option as several quoted values on **one line**:

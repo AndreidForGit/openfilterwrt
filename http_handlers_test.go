@@ -468,3 +468,196 @@ func TestUpdateStaticDHCPHostInvalidMACInBody(testingInstance *testing.T) {
 		testingInstance.Errorf("expected status 400, received %d", responseRecorder.Code)
 	}
 }
+
+type statefulStaticDHCPManager struct {
+	hosts []StaticDHCPHost
+}
+
+func (manager *statefulStaticDHCPManager) ListStaticDHCPHosts() ([]StaticDHCPHost, error) {
+	return manager.hosts, nil
+}
+
+func (manager *statefulStaticDHCPManager) CreateStaticDHCPHost(newHost StaticDHCPHost) error {
+	manager.hosts = append(manager.hosts, newHost)
+	return nil
+}
+
+func (manager *statefulStaticDHCPManager) UpdateStaticDHCPHost(currentMACAddress string, updatedHost StaticDHCPHost) error {
+	for hostIndex := 0; hostIndex < len(manager.hosts); hostIndex++ {
+		if macAddressesEqual(manager.hosts[hostIndex].MACAddress, currentMACAddress) {
+			manager.hosts[hostIndex] = updatedHost
+			return nil
+		}
+	}
+	return StaticDHCPHostNotFoundError
+}
+
+func (manager *statefulStaticDHCPManager) DeleteStaticDHCPHost(macAddress string) error {
+	for hostIndex := 0; hostIndex < len(manager.hosts); hostIndex++ {
+		if macAddressesEqual(manager.hosts[hostIndex].MACAddress, macAddress) {
+			manager.hosts = append(manager.hosts[:hostIndex], manager.hosts[hostIndex+1:]...)
+			return nil
+		}
+	}
+	return StaticDHCPHostNotFoundError
+}
+
+type statefulMACWhitelistManager struct {
+	entries []MACWhitelistEntry
+}
+
+func (manager *statefulMACWhitelistManager) ListMACWhitelistEntries() ([]MACWhitelistEntry, error) {
+	return manager.entries, nil
+}
+
+func (manager *statefulMACWhitelistManager) AddMACWhitelistEntry(macAddress string) error {
+	canonicalMACAddress, normalizeError := NormalizeMACAddress(macAddress)
+	if normalizeError != nil {
+		return normalizeError
+	}
+	for entryIndex := 0; entryIndex < len(manager.entries); entryIndex++ {
+		if macAddressesEqual(manager.entries[entryIndex].MACAddress, canonicalMACAddress) {
+			return nil
+		}
+	}
+	manager.entries = append(manager.entries, MACWhitelistEntry{MACAddress: canonicalMACAddress})
+	return nil
+}
+
+func (manager *statefulMACWhitelistManager) RemoveMACWhitelistEntry(macAddress string) error {
+	for entryIndex := 0; entryIndex < len(manager.entries); entryIndex++ {
+		if macAddressesEqual(manager.entries[entryIndex].MACAddress, macAddress) {
+			manager.entries = append(manager.entries[:entryIndex], manager.entries[entryIndex+1:]...)
+			return nil
+		}
+	}
+	return MACWhitelistEntryNotFoundError
+}
+
+func TestBackupEndpointReturnsState(testingInstance *testing.T) {
+	application := &Application{
+		StaticDHCPManager: &statefulStaticDHCPManager{
+			hosts: []StaticDHCPHost{{Name: "laptop", MACAddress: "AA:BB:CC:DD:EE:01", IPAddress: "192.168.1.100"}},
+		},
+		MACWhitelistManager: &statefulMACWhitelistManager{
+			entries: []MACWhitelistEntry{{MACAddress: "AA:BB:CC:DD:EE:01"}},
+		},
+	}
+	httpHandler := newTestHTTPHandler(application, "")
+
+	request := httptest.NewRequest("GET", "/api/backup", nil)
+	responseRecorder := httptest.NewRecorder()
+	httpHandler.ServeHTTP(responseRecorder, request)
+
+	if responseRecorder.Code != http.StatusOK {
+		testingInstance.Errorf("expected status 200, received %d", responseRecorder.Code)
+	}
+
+	responseBody := responseRecorder.Body.String()
+	if strings.Contains(responseBody, "\"version\":1") == false {
+		testingInstance.Errorf("expected version 1 in the body, received %q", responseBody)
+	}
+	if strings.Contains(responseBody, "192.168.1.100") == false {
+		testingInstance.Errorf("expected the reservation in the body, received %q", responseBody)
+	}
+}
+
+func TestRestoreBackupAddsMissingEntries(testingInstance *testing.T) {
+	dhcpManager := &statefulStaticDHCPManager{
+		hosts: []StaticDHCPHost{{Name: "existing", MACAddress: "AA:BB:CC:DD:EE:01", IPAddress: "192.168.1.10"}},
+	}
+	whitelistManager := &statefulMACWhitelistManager{
+		entries: []MACWhitelistEntry{{MACAddress: "AA:BB:CC:DD:EE:01"}},
+	}
+	application := &Application{
+		StaticDHCPManager:   dhcpManager,
+		MACWhitelistManager: whitelistManager,
+	}
+	httpHandler := newTestHTTPHandler(application, "")
+
+	requestBody := strings.NewReader(`{"version":1,"staticDhcpHosts":[{"name":"from-backup","macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"192.168.1.99"},{"name":"new-device","macAddress":"AA:BB:CC:DD:EE:02","ipAddress":"192.168.1.20"}],"macWhitelistEntries":[{"macAddress":"AA:BB:CC:DD:EE:01"},{"macAddress":"AA:BB:CC:DD:EE:02"}]}`)
+	request := httptest.NewRequest("POST", "/api/restore", requestBody)
+	responseRecorder := httptest.NewRecorder()
+	httpHandler.ServeHTTP(responseRecorder, request)
+
+	if responseRecorder.Code != http.StatusOK {
+		testingInstance.Fatalf("expected status 200, received %d: %s", responseRecorder.Code, responseRecorder.Body.String())
+	}
+
+	if len(dhcpManager.hosts) != 2 {
+		testingInstance.Errorf("expected 2 reservations after restore, received %d", len(dhcpManager.hosts))
+	}
+	if dhcpManager.hosts[0].Name != "existing" {
+		testingInstance.Errorf("expected the existing reservation to stay untouched, received %q", dhcpManager.hosts[0].Name)
+	}
+	if len(whitelistManager.entries) != 2 {
+		testingInstance.Errorf("expected 2 allow list entries after restore, received %d", len(whitelistManager.entries))
+	}
+
+	responseBody := responseRecorder.Body.String()
+	if strings.Contains(responseBody, "\"createdStaticDHCPHosts\":1") == false {
+		testingInstance.Errorf("expected one created reservation in the body, received %q", responseBody)
+	}
+	if strings.Contains(responseBody, "\"skippedStaticDHCPHosts\":1") == false {
+		testingInstance.Errorf("expected one skipped reservation in the body, received %q", responseBody)
+	}
+}
+
+func TestRestoreBackupRejectsUnsupportedVersion(testingInstance *testing.T) {
+	application := &Application{
+		StaticDHCPManager:   &statefulStaticDHCPManager{},
+		MACWhitelistManager: &statefulMACWhitelistManager{},
+	}
+	httpHandler := newTestHTTPHandler(application, "")
+
+	requestBody := strings.NewReader(`{"version":99,"staticDhcpHosts":[],"macWhitelistEntries":[]}`)
+	request := httptest.NewRequest("POST", "/api/restore", requestBody)
+	responseRecorder := httptest.NewRecorder()
+	httpHandler.ServeHTTP(responseRecorder, request)
+
+	if responseRecorder.Code != http.StatusBadRequest {
+		testingInstance.Errorf("expected status 400, received %d", responseRecorder.Code)
+	}
+}
+
+func TestRestoreBackupRejectsInvalidEntry(testingInstance *testing.T) {
+	dhcpManager := &statefulStaticDHCPManager{}
+	application := &Application{
+		StaticDHCPManager:   dhcpManager,
+		MACWhitelistManager: &statefulMACWhitelistManager{},
+	}
+	httpHandler := newTestHTTPHandler(application, "")
+
+	requestBody := strings.NewReader(`{"version":1,"staticDhcpHosts":[{"name":"bad","macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"not-an-ip"}],"macWhitelistEntries":[]}`)
+	request := httptest.NewRequest("POST", "/api/restore", requestBody)
+	responseRecorder := httptest.NewRecorder()
+	httpHandler.ServeHTTP(responseRecorder, request)
+
+	if responseRecorder.Code != http.StatusBadRequest {
+		testingInstance.Errorf("expected status 400, received %d", responseRecorder.Code)
+	}
+	if len(dhcpManager.hosts) != 0 {
+		testingInstance.Errorf("expected no reservation to be created, received %d", len(dhcpManager.hosts))
+	}
+}
+
+func TestRestoreBackupRejectsDuplicateMAC(testingInstance *testing.T) {
+	dhcpManager := &statefulStaticDHCPManager{}
+	application := &Application{
+		StaticDHCPManager:   dhcpManager,
+		MACWhitelistManager: &statefulMACWhitelistManager{},
+	}
+	httpHandler := newTestHTTPHandler(application, "")
+
+	requestBody := strings.NewReader(`{"version":1,"staticDhcpHosts":[{"name":"one","macAddress":"AA:BB:CC:DD:EE:01","ipAddress":"192.168.1.10"},{"name":"two","macAddress":"aa:bb:cc:dd:ee:01","ipAddress":"192.168.1.11"}],"macWhitelistEntries":[]}`)
+	request := httptest.NewRequest("POST", "/api/restore", requestBody)
+	responseRecorder := httptest.NewRecorder()
+	httpHandler.ServeHTTP(responseRecorder, request)
+
+	if responseRecorder.Code != http.StatusBadRequest {
+		testingInstance.Errorf("expected status 400, received %d", responseRecorder.Code)
+	}
+	if len(dhcpManager.hosts) != 0 {
+		testingInstance.Errorf("expected no reservation to be created, received %d", len(dhcpManager.hosts))
+	}
+}

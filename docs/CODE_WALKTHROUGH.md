@@ -116,6 +116,13 @@ when something is missing, `502` when the router itself failed.
 outside, bearer token check on the inside. It also serves the PWA files from the
 `static` directory.
 
+## backup.go - backup and restore
+
+`handleCreateBackupRequest` builds a `BackupDocument` from the two list methods.
+`handleRestoreBackupRequest` calls `restoreBackup`, which validates the whole document
+first and then creates only the entries that are missing, so restoring is safe to
+repeat and never deletes anything.
+
 ## The test files
 
 - `test_helpers_test.go` defines `fakeCommandExecutor`, the fake router.

@@ -880,6 +880,15 @@ async function handleMacWhitelistFormSubmit(formSubmitEvent) {
 function wireSettingsEvents() {
   const settingsFormElement = document.getElementById("settings-form");
   settingsFormElement.addEventListener("submit", handleSettingsFormSubmit);
+
+  const backupDownloadButton = document.getElementById("backup-download-button");
+  backupDownloadButton.addEventListener("click", handleBackupDownloadClick);
+
+  const backupRestoreButton = document.getElementById("backup-restore-button");
+  backupRestoreButton.addEventListener("click", handleBackupRestoreClick);
+
+  const backupFileInput = document.getElementById("backup-file-input");
+  backupFileInput.addEventListener("change", handleBackupFileChange);
 }
 
 function restoreStoredSettings() {
@@ -1011,3 +1020,102 @@ function handleMACAddressInput(inputEvent) {
 
 
 
+
+// --- Backup and restore -----------------------------------------------------
+
+function handleBackupDownloadClick() {
+  downloadBackupFile();
+}
+
+async function downloadBackupFile() {
+  try {
+    const backupDocument = await performApiRequest("GET", "/api/backup", null);
+
+    const backupText = JSON.stringify(backupDocument, null, 2);
+    const backupBlob = new Blob([backupText], { type: "application/json" });
+    const backupUrl = URL.createObjectURL(backupBlob);
+
+    const downloadElement = document.createElement("a");
+    downloadElement.href = backupUrl;
+    downloadElement.download = buildBackupFileName();
+    document.body.appendChild(downloadElement);
+    downloadElement.click();
+    document.body.removeChild(downloadElement);
+    URL.revokeObjectURL(backupUrl);
+
+    showToast("Backup file downloaded.", "success");
+  } catch (unexpectedError) {
+    showToast(unexpectedError.message, "error");
+  }
+}
+
+function buildBackupFileName() {
+  const currentDate = new Date();
+  const isoDate = currentDate.toISOString();
+  const datePart = isoDate.slice(0, 10);
+  const backupFileName = "openwrt-controller-backup-" + datePart + ".json";
+  return backupFileName;
+}
+
+function handleBackupRestoreClick() {
+  const backupFileInput = document.getElementById("backup-file-input");
+  backupFileInput.click();
+}
+
+async function handleBackupFileChange(fileChangeEvent) {
+  const backupFileInput = fileChangeEvent.currentTarget;
+  const selectedFiles = backupFileInput.files;
+  if (selectedFiles.length === 0) {
+    return;
+  }
+
+  const backupFile = selectedFiles[0];
+
+  try {
+    const backupText = await backupFile.text();
+    const backupDocument = JSON.parse(backupText);
+
+    const restoreResponse = await performApiRequest("POST", "/api/restore", backupDocument);
+
+    await refreshStaticDhcpHosts();
+    await refreshMacWhitelistEntries();
+
+    showToast(buildRestoreMessage(restoreResponse), "success");
+  } catch (unexpectedError) {
+    showToast("The backup could not be restored: " + unexpectedError.message, "error");
+  } finally {
+    backupFileInput.value = "";
+  }
+}
+
+function buildRestoreMessage(restoreResponse) {
+  if (restoreResponse === null) {
+    return "Backup restored.";
+  }
+  if (typeof restoreResponse !== "object") {
+    return "Backup restored.";
+  }
+
+  let createdHostCount = 0;
+  if (typeof restoreResponse.createdStaticDHCPHosts === "number") {
+    createdHostCount = restoreResponse.createdStaticDHCPHosts;
+  }
+
+  let skippedHostCount = 0;
+  if (typeof restoreResponse.skippedStaticDHCPHosts === "number") {
+    skippedHostCount = restoreResponse.skippedStaticDHCPHosts;
+  }
+
+  let addedMACCount = 0;
+  if (typeof restoreResponse.addedMACWhitelistEntries === "number") {
+    addedMACCount = restoreResponse.addedMACWhitelistEntries;
+  }
+
+  let skippedMACCount = 0;
+  if (typeof restoreResponse.skippedMACWhitelistEntries === "number") {
+    skippedMACCount = restoreResponse.skippedMACWhitelistEntries;
+  }
+
+  const message = "Backup restored: " + createdHostCount + " reservations added (" + skippedHostCount + " already present), " + addedMACCount + " MAC addresses allowed (" + skippedMACCount + " already present).";
+  return message;
+}
