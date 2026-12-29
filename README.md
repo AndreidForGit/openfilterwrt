@@ -211,6 +211,40 @@ docker compose up -d --build
 `ROUTER_ADDRESS` and `ROUTER_USERNAME` are required; Compose aborts with a clear
 message when they are missing. Stop the stack with `docker compose down`.
 
+### Updating the deployment
+
+The image is built from the source code, so updating means pulling the new code and
+rebuilding the container:
+
+```bash
+cd /path/to/openfilterwrt
+
+# 1) Get the new source code
+git fetch origin
+git reset --hard origin/main
+
+# 2) Rebuild the image and recreate the container
+docker compose up -d --build
+
+# 3) Check that it is running
+docker compose ps
+docker compose logs --tail=50
+curl -s http://localhost:8081/api/health
+```
+
+> The service worker caches the web app files. When the frontend changes, bump
+> `APPLICATION_SHELL_CACHE_NAME` in `static/service-worker.js` so browsers download
+> the new files automatically; otherwise a hard reload may be needed.
+
+The container keeps no data: everything lives on the router, so there is nothing to
+migrate. To go back to a previous version, reset the repository to an older commit
+and rebuild:
+
+```bash
+git reset --hard <commit>
+docker compose up -d --build
+```
+
 
 ### Run locally without Docker
 
