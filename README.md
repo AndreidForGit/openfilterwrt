@@ -169,7 +169,9 @@ automatically and the API always stores the canonical `AA:BB:CC:DD:EE:FF` form.
 The allow list also shows the device name for every MAC address that has a static
 DHCP reservation; the two lists are joined in the browser, so no extra request is
 needed. Submitting the reservation form shows a spinner on the button, blocks a second click
-and reports the result with a toast (success or error).
+and reports the result with a toast (success or error). Restoring a backup file shows a
+spinner on the *Restore from file* button, blocks both backup buttons while it runs and
+reports the result with a toast and a status line that stays visible in the Backup card.
 Installing the PWA requires HTTPS or `localhost`.
 
 

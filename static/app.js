@@ -1094,7 +1094,15 @@ async function handleBackupFileChange(fileChangeEvent) {
     return;
   }
 
+  const restoreButtonElement = document.getElementById("backup-restore-button");
+  if (restoreButtonElement.disabled) {
+    return;
+  }
+
   const backupFile = selectedFiles[0];
+
+  hideBackupStatus();
+  setBackupRestoreBusy(true);
 
   try {
     const backupText = await backupFile.text();
@@ -1105,10 +1113,15 @@ async function handleBackupFileChange(fileChangeEvent) {
     await refreshStaticDhcpHosts();
     await refreshMacWhitelistEntries();
 
-    showToast(buildRestoreMessage(restoreResponse), "success");
+    const restoreMessage = buildRestoreMessage(restoreResponse);
+    showBackupStatus(restoreMessage, "success");
+    showToast(restoreMessage, "success");
   } catch (unexpectedError) {
-    showToast("The backup could not be restored: " + unexpectedError.message, "error");
+    const errorMessage = "The backup could not be restored: " + unexpectedError.message;
+    showBackupStatus(errorMessage, "error");
+    showToast(errorMessage, "error");
   } finally {
+    setBackupRestoreBusy(false);
     backupFileInput.value = "";
   }
 }
@@ -1280,3 +1293,43 @@ function setMacWhitelistSubmitBusy(isBusy) {
   submitSpinnerElement.classList.add("hidden");
   submitLabelElement.textContent = "Allow address";
 }
+
+// --- Backup restore busy state ----------------------------------------------
+
+// setBackupRestoreBusy shows a spinner on the restore button while the backup is
+// being applied and blocks both backup buttons so two operations cannot overlap.
+function setBackupRestoreBusy(isBusy) {
+  const restoreButtonElement = document.getElementById("backup-restore-button");
+  const downloadButtonElement = document.getElementById("backup-download-button");
+  const spinnerElement = document.getElementById("backup-restore-spinner");
+  const labelElement = document.getElementById("backup-restore-label");
+
+  restoreButtonElement.disabled = isBusy;
+  downloadButtonElement.disabled = isBusy;
+
+  if (isBusy) {
+    restoreButtonElement.setAttribute("aria-busy", "true");
+    spinnerElement.classList.remove("hidden");
+    labelElement.textContent = "Restoring...";
+    return;
+  }
+
+  restoreButtonElement.removeAttribute("aria-busy");
+  spinnerElement.classList.add("hidden");
+  labelElement.textContent = "Restore from file";
+}
+
+// showBackupStatus keeps the result of the last backup operation visible until
+// the next restore starts.
+function showBackupStatus(statusMessage, statusKind) {
+  const statusElement = document.getElementById("backup-status");
+  statusElement.textContent = statusMessage;
+  statusElement.className = "text-sm app-status--" + statusKind;
+}
+
+function hideBackupStatus() {
+  const statusElement = document.getElementById("backup-status");
+  statusElement.textContent = "";
+  statusElement.className = "hidden text-sm";
+}
+

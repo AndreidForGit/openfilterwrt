@@ -1,6 +1,6 @@
 "use strict";
 
-const APPLICATION_SHELL_CACHE_NAME = "openwrt-controller-shell-v2";
+const APPLICATION_SHELL_CACHE_NAME = "openwrt-controller-shell-v3";
 const APPLICATION_SHELL_URLS = [
   "/",
   "/index.html",
