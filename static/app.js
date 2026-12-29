@@ -17,6 +17,7 @@ const applicationState = {
   healthPollIdentifier: null,
   editingMACAddress: null,
   staticDhcpIpPrefix: "",
+  staticDhcpSubmitLabel: "Save reservation",
 };
 
 document.addEventListener("DOMContentLoaded", handleDocumentReady);
@@ -491,8 +492,8 @@ function openStaticDhcpForm() {
   const modalTitleElement = document.getElementById("dhcp-modal-title");
   modalTitleElement.textContent = "Add reservation";
 
-  const submitButtonElement = document.getElementById("dhcp-submit-button");
-  submitButtonElement.textContent = "Save reservation";
+  applicationState.staticDhcpSubmitLabel = "Save reservation";
+  setStaticDhcpSubmitBusy(false);
 
   const macChangeNoteElement = document.getElementById("dhcp-mac-change-note");
   macChangeNoteElement.classList.add("hidden");
@@ -525,8 +526,8 @@ function openStaticDhcpEditForm(dhcpHost) {
   const modalTitleElement = document.getElementById("dhcp-modal-title");
   modalTitleElement.textContent = "Edit reservation";
 
-  const submitButtonElement = document.getElementById("dhcp-submit-button");
-  submitButtonElement.textContent = "Save changes";
+  applicationState.staticDhcpSubmitLabel = "Save changes";
+  setStaticDhcpSubmitBusy(false);
 
   const macChangeNoteElement = document.getElementById("dhcp-mac-change-note");
   macChangeNoteElement.classList.remove("hidden");
@@ -595,6 +596,12 @@ async function handleStaticDhcpFormSubmit(formSubmitEvent) {
   }
   hideFormError(errorElement);
 
+  const submitButtonElement = document.getElementById("dhcp-submit-button");
+  if (submitButtonElement.disabled) {
+    return;
+  }
+  setStaticDhcpSubmitBusy(true);
+
   const requestBody = {
     name: hostName,
     macAddress: canonicalMACAddress,
@@ -631,6 +638,9 @@ async function handleStaticDhcpFormSubmit(formSubmitEvent) {
     showToast("Reservation created and MAC address allowed on Wi-Fi.", "success");
   } catch (unexpectedError) {
     showFormError(errorElement, unexpectedError.message);
+    showToast("The reservation could not be saved: " + unexpectedError.message, "error");
+  } finally {
+    setStaticDhcpSubmitBusy(false);
   }
 }
 
@@ -868,6 +878,12 @@ async function handleMacWhitelistFormSubmit(formSubmitEvent) {
   }
   hideFormError(errorElement);
 
+  const submitButtonElement = document.getElementById("whitelist-submit-button");
+  if (submitButtonElement.disabled) {
+    return;
+  }
+  setMacWhitelistSubmitBusy(true);
+
   const requestBody = {
     macAddress: canonicalMACAddress,
   };
@@ -879,6 +895,9 @@ async function handleMacWhitelistFormSubmit(formSubmitEvent) {
     await refreshMacWhitelistEntries();
   } catch (unexpectedError) {
     showFormError(errorElement, unexpectedError.message);
+    showToast("The MAC address could not be allowed: " + unexpectedError.message, "error");
+  } finally {
+    setMacWhitelistSubmitBusy(false);
   }
 }
 
@@ -1217,4 +1236,47 @@ function shortenIPv4Address(ipAddress) {
   }
 
   return ipAddress;
+}
+
+// --- Submit button busy state -----------------------------------------------
+
+// setStaticDhcpSubmitBusy shows a spinner on the reservation save button while the
+// request is in flight and blocks a second click.
+function setStaticDhcpSubmitBusy(isBusy) {
+  const submitButtonElement = document.getElementById("dhcp-submit-button");
+  const submitSpinnerElement = document.getElementById("dhcp-submit-spinner");
+  const submitLabelElement = document.getElementById("dhcp-submit-label");
+
+  submitButtonElement.disabled = isBusy;
+
+  if (isBusy) {
+    submitButtonElement.setAttribute("aria-busy", "true");
+    submitSpinnerElement.classList.remove("hidden");
+    submitLabelElement.textContent = "Saving...";
+    return;
+  }
+
+  submitButtonElement.removeAttribute("aria-busy");
+  submitSpinnerElement.classList.add("hidden");
+  submitLabelElement.textContent = applicationState.staticDhcpSubmitLabel;
+}
+
+// setMacWhitelistSubmitBusy does the same for the allow list form.
+function setMacWhitelistSubmitBusy(isBusy) {
+  const submitButtonElement = document.getElementById("whitelist-submit-button");
+  const submitSpinnerElement = document.getElementById("whitelist-submit-spinner");
+  const submitLabelElement = document.getElementById("whitelist-submit-label");
+
+  submitButtonElement.disabled = isBusy;
+
+  if (isBusy) {
+    submitButtonElement.setAttribute("aria-busy", "true");
+    submitSpinnerElement.classList.remove("hidden");
+    submitLabelElement.textContent = "Saving...";
+    return;
+  }
+
+  submitButtonElement.removeAttribute("aria-busy");
+  submitSpinnerElement.classList.add("hidden");
+  submitLabelElement.textContent = "Allow address";
 }

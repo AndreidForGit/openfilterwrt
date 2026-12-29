@@ -168,7 +168,8 @@ MAC address fields accept the compact form (`AABBCCDDEEFF`); colons are inserted
 automatically and the API always stores the canonical `AA:BB:CC:DD:EE:FF` form.
 The allow list also shows the device name for every MAC address that has a static
 DHCP reservation; the two lists are joined in the browser, so no extra request is
-needed.
+needed. Submitting the reservation form shows a spinner on the button, blocks a second click
+and reports the result with a toast (success or error).
 Installing the PWA requires HTTPS or `localhost`.
 
 
