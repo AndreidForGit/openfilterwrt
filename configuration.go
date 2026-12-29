@@ -16,6 +16,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"os"
 	"strconv"
@@ -48,6 +49,7 @@ type ServerConfiguration struct {
 	RouterConnectionTimeout    time.Duration
 	DNSMasqServiceName         string
 	RouterWirelessSections     []string
+	StaticDHCPIPPrefix         string
 }
 
 // LoadServerConfigurationFromEnvironment builds a fully populated
@@ -77,6 +79,12 @@ func LoadServerConfigurationFromEnvironment() (ServerConfiguration, error) {
 		return ServerConfiguration{}, missingAddressError
 	}
 	serverConfiguration.RouterAddress = ensurePortPresent(routerAddress, defaultRouterSSHPort)
+
+	staticDHCPIPPrefix := os.Getenv("STATIC_DHCP_IP_PREFIX")
+	if staticDHCPIPPrefix == "" {
+		staticDHCPIPPrefix = deriveIPv4PrefixFromAddress(serverConfiguration.RouterAddress)
+	}
+	serverConfiguration.StaticDHCPIPPrefix = staticDHCPIPPrefix
 
 	routerUsername := os.Getenv("ROUTER_USERNAME")
 	if routerUsername == "" {
@@ -144,6 +152,30 @@ func ensurePortPresent(routerAddress string, fallbackPort string) string {
 
 	addressWithPort := net.JoinHostPort(routerAddress, fallbackPort)
 	return addressWithPort
+}
+
+// deriveIPv4PrefixFromAddress returns the first three octets of an IPv4 address plus
+// a dot, so "192.168.31.1" becomes "192.168.31.". It returns an empty string when
+// the address is not an IPv4 address (for example a host name or an IPv6 address).
+func deriveIPv4PrefixFromAddress(routerAddress string) string {
+	hostPart := routerAddress
+	splitHost, _, splitError := net.SplitHostPort(routerAddress)
+	if splitError == nil {
+		hostPart = splitHost
+	}
+
+	parsedAddress := net.ParseIP(hostPart)
+	if parsedAddress == nil {
+		return ""
+	}
+
+	parsedIPv4Address := parsedAddress.To4()
+	if parsedIPv4Address == nil {
+		return ""
+	}
+
+	prefix := fmt.Sprintf("%d.%d.%d.", parsedIPv4Address[0], parsedIPv4Address[1], parsedIPv4Address[2])
+	return prefix
 }
 
 // splitCommaSeparatedValues turns "a, b , c" into ["a", "b", "c"] and returns nil

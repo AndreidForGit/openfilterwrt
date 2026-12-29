@@ -74,6 +74,7 @@ baked into the image.
 | `ROUTER_SSH_TIMEOUT_SECONDS` | No | `10` | SSH connection timeout. |
 | `DNSMASQ_SERVICE_NAME` | No | `dnsmasq` | Service restarted after DHCP changes. |
 | `ROUTER_WIRELESS_SECTIONS` | No | *(auto)* | Comma-separated `wifi-iface` sections to manage. When empty, every `wifi-iface` section in `ap` mode is used. |
+| `STATIC_DHCP_IP_PREFIX` | No | *(derived from `ROUTER_ADDRESS`)* | Prefix used by the reservation form so only the last number has to be typed (for example `192.168.31.`). When empty it is derived from the first three octets of `ROUTER_ADDRESS`. |
 
 \* At least one authentication method (`ROUTER_PASSWORD` or a private key) is required.
 
@@ -118,6 +119,7 @@ docker run -v "$PWD/.env:/run/config/.env:ro" -e ENV_FILE_PATH=/run/config/.env 
 | Method | Path | Description |
 | :--- | :--- | :--- |
 | `GET` | `/api/health` | Service health. |
+| `GET` | `/api/config` | Frontend configuration (currently the static DHCP IP prefix). |
 | `GET` | `/api/static-dhcp-hosts` | List static DHCP reservations. |
 | `POST` | `/api/static-dhcp-hosts` | Create a reservation (`name`, `macAddress`, `ipAddress`) and also allow its MAC address on Wi-Fi. |
 | `PUT` | `/api/static-dhcp-hosts/{macAddress}` | Update a reservation (`name`, `macAddress`, `ipAddress`). The value in the URL is the current MAC address; the body may change it. |

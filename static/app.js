@@ -16,6 +16,7 @@ const applicationState = {
   macWhitelistEntries: [],
   healthPollIdentifier: null,
   editingMACAddress: null,
+  staticDhcpIpPrefix: "",
 };
 
 document.addEventListener("DOMContentLoaded", handleDocumentReady);
@@ -31,6 +32,7 @@ function handleDocumentReady() {
   restoreStoredSettings();
   registerServiceWorker();
   showView("dhcp");
+  refreshServerConfiguration();
   refreshHealthStatus();
   refreshStaticDhcpHosts();
   refreshMacWhitelistEntries();
@@ -518,7 +520,7 @@ function openStaticDhcpEditForm(dhcpHost) {
 
   nameInput.value = dhcpHost.name;
   macInput.value = dhcpHost.macAddress;
-  ipInput.value = dhcpHost.ipAddress;
+  ipInput.value = shortenIPv4Address(dhcpHost.ipAddress);
 
   const modalTitleElement = document.getElementById("dhcp-modal-title");
   modalTitleElement.textContent = "Edit reservation";
@@ -584,7 +586,7 @@ async function handleStaticDhcpFormSubmit(formSubmitEvent) {
 
   const hostName = nameInput.value.trim();
   const canonicalMACAddress = normalizeMACAddress(macInput.value);
-  const ipAddress = ipInput.value.trim();
+  const ipAddress = composeIPv4Address(ipInput.value);
 
   const validationMessage = validateStaticDhcpInput(hostName, canonicalMACAddress, ipAddress);
   if (validationMessage !== "") {
@@ -642,6 +644,9 @@ function validateStaticDhcpInput(hostName, canonicalMACAddress, ipAddress) {
   }
 
   if (IPV4_ADDRESS_PATTERN.test(ipAddress) === false) {
+    if (applicationState.staticDhcpIpPrefix !== "") {
+      return "Enter a valid number between 1 and 254 (the last part of the IP address).";
+    }
     return "Enter a valid IPv4 address such as 192.168.1.100.";
   }
 
@@ -911,6 +916,7 @@ function handleSettingsFormSubmit(formSubmitEvent) {
   writeStoredValue(API_BASE_URL_STORAGE_KEY, apiBaseInput.value.trim());
 
   showToast("Settings saved.", "success");
+  refreshServerConfiguration();
   refreshHealthStatus();
   refreshStaticDhcpHosts();
   refreshMacWhitelistEntries();
@@ -1118,4 +1124,97 @@ function buildRestoreMessage(restoreResponse) {
 
   const message = "Backup restored: " + createdHostCount + " reservations added (" + skippedHostCount + " already present), " + addedMACCount + " MAC addresses allowed (" + skippedMACCount + " already present).";
   return message;
+}
+
+// --- Static DHCP IP prefix --------------------------------------------------
+
+async function refreshServerConfiguration() {
+  try {
+    const configurationPayload = await performApiRequest("GET", "/api/config", null);
+
+    let serverPrefix = "";
+    if (configurationPayload !== null) {
+      if (typeof configurationPayload === "object") {
+        if (typeof configurationPayload.staticDhcpIpPrefix === "string") {
+          serverPrefix = configurationPayload.staticDhcpIpPrefix;
+        }
+      }
+    }
+
+    applicationState.staticDhcpIpPrefix = serverPrefix;
+    updateStaticDhcpIPPrefixDisplay();
+  } catch (unexpectedError) {
+    console.warn("Unable to load the server configuration:", unexpectedError);
+  }
+}
+
+function updateStaticDhcpIPPrefixDisplay() {
+  const prefixElement = document.getElementById("dhcp-ip-prefix");
+  const helpElement = document.getElementById("dhcp-ip-help");
+  const ipInput = document.getElementById("dhcp-ip-input");
+
+  const prefix = applicationState.staticDhcpIpPrefix;
+  if (prefix === "") {
+    prefixElement.classList.add("hidden");
+    helpElement.classList.add("hidden");
+    ipInput.placeholder = "192.168.1.100";
+    return;
+  }
+
+  prefixElement.textContent = prefix;
+  prefixElement.classList.remove("hidden");
+  helpElement.classList.remove("hidden");
+  ipInput.placeholder = "100";
+}
+
+// composeIPv4Address accepts either a complete IPv4 address or just the last
+// number when a prefix is configured (for example "50" becoming "192.168.31.50").
+function composeIPv4Address(inputValue) {
+  const trimmedValue = inputValue.trim();
+  if (trimmedValue === "") {
+    return "";
+  }
+
+  if (IPV4_ADDRESS_PATTERN.test(trimmedValue)) {
+    return trimmedValue;
+  }
+
+  const prefix = applicationState.staticDhcpIpPrefix;
+  if (prefix === "") {
+    return "";
+  }
+
+  if (/^[0-9]{1,3}$/.test(trimmedValue) === false) {
+    return "";
+  }
+
+  const lastOctet = Number(trimmedValue);
+  if (lastOctet < 1) {
+    return "";
+  }
+  if (lastOctet > 254) {
+    return "";
+  }
+
+  const completeAddress = prefix + lastOctet;
+  if (IPV4_ADDRESS_PATTERN.test(completeAddress) === false) {
+    return "";
+  }
+
+  return completeAddress;
+}
+
+// shortenIPv4Address removes the configured prefix from an address, so the edit
+// form only shows the last number.
+function shortenIPv4Address(ipAddress) {
+  const prefix = applicationState.staticDhcpIpPrefix;
+  if (prefix === "") {
+    return ipAddress;
+  }
+
+  if (ipAddress.indexOf(prefix) === 0) {
+    return ipAddress.slice(prefix.length);
+  }
+
+  return ipAddress;
 }

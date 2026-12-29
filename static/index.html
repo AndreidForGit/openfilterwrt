@@ -281,7 +281,11 @@
           </div>
           <div>
             <label class="app-label" for="dhcp-ip-input">IP address</label>
-            <input id="dhcp-ip-input" class="app-input" type="text" required inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.100">
+            <div class="flex items-center gap-2">
+              <span id="dhcp-ip-prefix" class="app-mono hidden text-sm text-slate-500 dark:text-slate-400"></span>
+              <input id="dhcp-ip-input" class="app-input" type="text" required inputmode="decimal" autocomplete="off" spellcheck="false" placeholder="192.168.1.100">
+            </div>
+            <p id="dhcp-ip-help" class="mt-1 hidden text-xs text-slate-500 dark:text-slate-400">Type only the last number; the prefix is filled in automatically.</p>
           </div>
           <p class="text-xs text-slate-500 dark:text-slate-400">The MAC address is also added to the Wi-Fi allow list. This can switch the access points to allow-list mode and disconnect clients that are not listed.</p>
           <p id="dhcp-form-error" class="hidden text-sm text-red-600 dark:text-red-400"></p>

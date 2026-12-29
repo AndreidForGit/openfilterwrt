@@ -70,6 +70,12 @@ the same `uci` commands you would type by hand.
 5. If that second step fails, the reservation is still kept and the response has a
    `warning` field, so the page can tell the user what went wrong.
 
+The reservation form only asks for the last number of the IP address. The prefix is
+served by `GET /api/config`; it comes from the `STATIC_DHCP_IP_PREFIX` variable or,
+when that is empty, from the first three octets of `ROUTER_ADDRESS` (a router at
+`192.168.31.1` gives `192.168.31.`). The browser joins both parts before sending the
+full IPv4 address.
+
 Deleting a reservation does not remove the MAC address from the allow list. That is
 safer, because the device keeps working until an administrator removes it on
 purpose.

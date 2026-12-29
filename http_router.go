@@ -31,6 +31,7 @@ func NewHTTPHandler(application *Application, staticDirectory string, bearerToke
 	serveMux := http.NewServeMux()
 
 	serveMux.HandleFunc("GET /api/health", application.handleHealthRequest)
+	serveMux.HandleFunc("GET /api/config", application.handleConfigRequest)
 	serveMux.HandleFunc("GET /api/static-dhcp-hosts", application.handleListStaticDHCPHosts)
 	serveMux.HandleFunc("POST /api/static-dhcp-hosts", application.handleCreateStaticDHCPHost)
 	serveMux.HandleFunc("PUT /api/static-dhcp-hosts/{macAddress}", application.handleUpdateStaticDHCPHost)

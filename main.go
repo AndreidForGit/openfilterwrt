@@ -70,6 +70,7 @@ func main() {
 	application := &Application{
 		StaticDHCPManager:   staticDHCPService,
 		MACWhitelistManager: macWhitelistService,
+		StaticDHCPIPPrefix:  serverConfiguration.StaticDHCPIPPrefix,
 	}
 
 	httpRequestHandler := NewHTTPHandler(application, serverConfiguration.StaticDirectory, serverConfiguration.APIBearerToken, logger)

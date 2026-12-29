@@ -41,6 +41,21 @@ type CreatedStaticDHCPHostResponse struct {
 type Application struct {
 	StaticDHCPManager   StaticDHCPManager
 	MACWhitelistManager MACWhitelistManager
+	StaticDHCPIPPrefix  string
+}
+
+// ConfigResponse is the payload returned by the configuration endpoint.
+type ConfigResponse struct {
+	StaticDHCPIPPrefix string `json:"staticDhcpIpPrefix"`
+}
+
+// handleConfigRequest answers GET /api/config with the values the frontend needs to
+// build the reservation form.
+func (application *Application) handleConfigRequest(responseWriter http.ResponseWriter, request *http.Request) {
+	configResponse := ConfigResponse{
+		StaticDHCPIPPrefix: application.StaticDHCPIPPrefix,
+	}
+	writeJSONResponse(responseWriter, http.StatusOK, configResponse)
 }
 
 // writeJSONResponse writes a JSON body plus the HTTP status code. The value is

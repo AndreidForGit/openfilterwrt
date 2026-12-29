@@ -661,3 +661,24 @@ func TestRestoreBackupRejectsDuplicateMAC(testingInstance *testing.T) {
 		testingInstance.Errorf("expected no reservation to be created, received %d", len(dhcpManager.hosts))
 	}
 }
+
+func TestConfigEndpointReturnsStaticDHCPIPPrefix(testingInstance *testing.T) {
+	application := &Application{
+		StaticDHCPManager:   &fakeStaticDHCPManager{},
+		MACWhitelistManager: &fakeMACWhitelistManager{},
+		StaticDHCPIPPrefix:  "192.168.31.",
+	}
+	httpHandler := newTestHTTPHandler(application, "")
+
+	request := httptest.NewRequest("GET", "/api/config", nil)
+	responseRecorder := httptest.NewRecorder()
+	httpHandler.ServeHTTP(responseRecorder, request)
+
+	if responseRecorder.Code != http.StatusOK {
+		testingInstance.Errorf("expected status 200, received %d", responseRecorder.Code)
+	}
+
+	if strings.Contains(responseRecorder.Body.String(), "192.168.31.") == false {
+		testingInstance.Errorf("expected the prefix in the body, received %q", responseRecorder.Body.String())
+	}
+}
